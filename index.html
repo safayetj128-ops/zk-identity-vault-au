@@ -1,0 +1,663 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Zero-Knowledge Identity Vault — Live Demo (Australia Edition)</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+          colors: {
+            slatebg: '#090f1d',
+          },
+        },
+      },
+    };
+  </script>
+  <style>
+    body {
+      background: radial-gradient(circle at top right, #0f1f38 0%, #090f1d 45%, #050914 100%);
+      color: #e2e8f0;
+      min-height: 100vh;
+    }
+    .glass-card {
+      background: rgba(15, 23, 42, 0.78);
+      backdrop-filter: blur(12px);
+      border: 1px solid rgba(51, 65, 85, 0.7);
+    }
+    .mono-scroll::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    .mono-scroll::-webkit-scrollbar-thumb {
+      background: #334155;
+      border-radius: 9999px;
+    }
+    @keyframes pulseBorder {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.35); }
+      50% { box-shadow: 0 0 0 8px rgba(16, 185, 129, 0); }
+    }
+    .verified-pulse {
+      animation: pulseBorder 1.8s ease-out 2;
+    }
+    @keyframes scanline {
+      0% { transform: translateY(-100%); }
+      100% { transform: translateY(100%); }
+    }
+    .breach-scanline {
+      position: relative;
+      overflow: hidden;
+    }
+    .breach-scanline::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(to bottom, transparent, rgba(239, 68, 68, 0.14), transparent);
+      animation: scanline 2.2s linear infinite;
+      pointer-events: none;
+    }
+  </style>
+</head>
+<body class="font-sans antialiased selection:bg-emerald-500/30 selection:text-emerald-200">
+  <!-- Main Container -->
+  <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-6">
+
+    <!-- 1. Top Header -->
+    <header class="glass-card rounded-2xl p-5 sm:p-6 shadow-2xl border-slate-700/80">
+      <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+        <div class="space-y-1.5">
+          <div class="flex flex-wrap items-center gap-2">
+            <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
+              <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+              Australia Edition • AGDIS / Verifiable Credentials Aligned
+            </span>
+            <span class="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium bg-sky-500/15 text-sky-300 border border-sky-500/30">
+              Client-Side Web Crypto (SHA-256)
+            </span>
+          </div>
+          <h1 class="text-2xl sm:text-3xl font-extrabold tracking-tight text-white">
+            Zero-Knowledge Identity Vault — Live Demo
+          </h1>
+          <p class="text-sm sm:text-base text-slate-300 max-w-3xl">
+            Demonstrating how Australian retailers, banks, rental agencies, and government portals can verify user eligibility <span class="text-emerald-300 font-medium">without storing raw passports, driver's licences, or dates of birth</span>—eliminating data-breach honeypots.
+          </p>
+        </div>
+        <div class="flex flex-wrap items-center gap-2.5 shrink-0">
+          <button
+            id="downloadReceiptBtn"
+            onclick="downloadReceipts()"
+            class="px-4 py-2.5 rounded-xl text-sm font-semibold bg-slate-800 hover:bg-slate-700 text-slate-100 border border-slate-600 transition cursor-pointer flex items-center gap-2 disabled:opacity-40 disabled:cursor-not-allowed"
+            disabled
+          >
+            <svg class="w-4 h-4 text-sky-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+            </svg>
+            Download Receipt JSON
+          </button>
+          <button
+            id="resetDemoBtn"
+            onclick="resetDemo()"
+            class="px-4 py-2.5 rounded-xl text-sm font-semibold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-600 transition cursor-pointer flex items-center gap-2"
+          >
+            <svg class="w-4 h-4 text-slate-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+            </svg>
+            Reset Demo
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <!-- Status Toast (no alert()) -->
+    <div id="statusToast" class="hidden fixed bottom-5 right-5 z-50 px-4 py-3 rounded-xl bg-slate-900 border border-emerald-500/40 text-emerald-200 text-sm font-medium shadow-2xl flex items-center gap-2"></div>
+
+    <!-- Main Two-Panel Interactive Grid -->
+    <main class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+
+      <!-- 2. Left Panel: User's Device / Local Wallet -->
+      <section class="glass-card rounded-2xl p-5 sm:p-6 flex flex-col justify-between space-y-5 shadow-xl">
+        <div class="space-y-5">
+          <div class="flex items-center justify-between gap-2">
+            <div class="flex items-center gap-3">
+              <div class="w-10 h-10 rounded-xl bg-sky-500/15 border border-sky-500/30 flex items-center justify-center text-sky-400">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M12 18h.01M8 21h8a2 2 0 002-2V5a2 2 0 00-2-2H8a2 2 0 00-2 2v14a2 2 0 002 2z" />
+                </svg>
+              </div>
+              <div>
+                <h2 class="text-lg font-bold text-white">User's Device / Local Wallet</h2>
+                <p class="text-xs text-slate-400">Private Vault — Zero Cloud Sync</p>
+              </div>
+            </div>
+            <span class="px-2.5 py-1 rounded-full text-[11px] font-semibold bg-amber-500/15 text-amber-300 border border-amber-500/30">
+              LOCAL ONLY
+            </span>
+          </div>
+
+          <!-- Mock Australian Digital ID Card -->
+          <div class="relative rounded-2xl p-5 bg-gradient-to-br from-slate-800 via-slate-900 to-sky-950 border border-sky-500/30 shadow-inner overflow-hidden">
+            <div class="absolute -right-8 -top-8 w-32 h-32 rounded-full bg-sky-500/10 blur-2xl pointer-events-none"></div>
+            <div class="flex items-start justify-between mb-4">
+              <div>
+                <p class="text-[11px] uppercase tracking-widest text-sky-300 font-semibold">Australian Digital ID (Mock)</p>
+                <p class="text-base font-bold text-white mt-0.5">Personal Credential Vault</p>
+              </div>
+              <div class="px-2 py-0.5 rounded-md bg-emerald-500/20 border border-emerald-500/40 text-[10px] font-semibold text-emerald-300 uppercase tracking-wide">
+                Issuer Signed
+              </div>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
+              <div class="bg-slate-950/60 border border-slate-700/70 rounded-xl p-3">
+                <div class="flex items-center justify-between mb-1">
+                  <span class="text-xs text-slate-400">Full Name</span>
+                  <span class="text-[10px] font-semibold text-rose-300 bg-rose-500/15 px-1.5 py-0.5 rounded">Never Leaves Device</span>
+                </div>
+                <p class="font-semibold text-white font-mono">Safayet Jamil</p>
+              </div>
+
+              <div class="bg-slate-950/60 border border-slate-700/70 rounded-xl p-3">
+                <div class="flex items-center justify-between mb-1">
+                  <span class="text-xs text-slate-400">Date of Birth</span>
+                  <span class="text-[10px] font-semibold text-rose-300 bg-rose-500/15 px-1.5 py-0.5 rounded">Never Leaves Device</span>
+                </div>
+                <p class="font-semibold text-white font-mono">08.12.1997</p>
+              </div>
+
+              <div class="bg-slate-950/60 border border-slate-700/70 rounded-xl p-3">
+                <div class="flex items-center justify-between mb-1">
+                  <span class="text-xs text-slate-400">AU Licence / Passport #</span>
+                  <span class="text-[10px] font-semibold text-rose-300 bg-rose-500/15 px-1.5 py-0.5 rounded">Never Leaves Device</span>
+                </div>
+                <p class="font-semibold text-white font-mono">NSW-DL-9482017 (Mock)</p>
+              </div>
+
+              <div class="bg-slate-950/60 border border-slate-700/70 rounded-xl p-3">
+                <div class="flex items-center justify-between mb-1">
+                  <span class="text-xs text-slate-400">Residency / Status</span>
+                  <span class="text-[10px] font-semibold text-rose-300 bg-rose-500/15 px-1.5 py-0.5 rounded">Never Leaves Device</span>
+                </div>
+                <p class="font-semibold text-emerald-300 font-mono">NSW, Australia</p>
+              </div>
+            </div>
+          </div>
+
+          <!-- Scenario Selector -->
+          <div class="space-y-2">
+            <label for="scenarioSelect" class="block text-xs font-semibold uppercase tracking-wider text-slate-300">
+              Verification Scenario (Select What to Prove)
+            </label>
+            <select
+              id="scenarioSelect"
+              onchange="updateScenarioLabel()"
+              class="w-full rounded-xl bg-slate-900 border border-slate-600 text-white text-sm px-4 py-3 focus:outline-none focus:ring-2 focus:ring-sky-500 cursor-pointer"
+            >
+              <option value="age18">Verify 18+ Age Check (Retail / Venue)</option>
+              <option value="residency">Verify Valid NSW Resident / Account</option>
+              <option value="bank">Verify Identity Proofing Level (IP2/Bank)</option>
+            </select>
+          </div>
+
+          <!-- Live Hashing Preview -->
+          <div id="hashPreviewBox" class="hidden rounded-xl bg-slate-950/80 border border-sky-500/30 p-3.5 font-mono text-xs space-y-1.5">
+            <div class="flex items-center justify-between text-sky-300">
+              <span class="font-semibold">Local Web Crypto Computation (SHA-256)</span>
+              <span id="hashStatusLabel" class="text-emerald-400">Complete</span>
+            </div>
+            <p class="text-slate-400 break-all">
+              <span class="text-slate-500">random_salt:</span> <span id="previewSalt" class="text-amber-300">—</span>
+            </p>
+            <p class="text-slate-400 break-all">
+              <span class="text-slate-500">commitment:</span> <span id="previewCommitment" class="text-sky-300">—</span>
+            </p>
+            <p class="text-slate-400 break-all">
+              <span class="text-slate-500">proof_token:</span> <span id="previewProof" class="text-emerald-300">—</span>
+            </p>
+          </div>
+        </div>
+
+        <!-- Generate Proof Button -->
+        <div class="pt-2">
+          <button
+            id="generateProofBtn"
+            onclick="generateZKProof()"
+            class="w-full py-3.5 px-5 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-slate-950 font-bold text-sm sm:text-base shadow-lg shadow-emerald-500/20 transition transform active:scale-[0.99] cursor-pointer flex items-center justify-center gap-2"
+          >
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" />
+            </svg>
+            <span id="generateBtnText">Generate Proof &amp; Verify Without Sharing ID</span>
+          </button>
+          <p class="text-[11px] text-center text-slate-400 mt-2">
+            Only a one-way cryptographic proof & nonce are transmitted to the right panel.
+          </p>
+        </div>
+      </section>
+
+      <!-- 3. Right Panel: Business / Government Database (Verifier) -->
+      <section class="glass-card rounded-2xl p-5 sm:p-6 flex flex-col justify-between space-y-5 shadow-xl">
+        <div class="space-y-5">
+          <div class="flex items-center justify-between gap-2">
+            <div class="flex items-center gap-3">
+              <div class="w-10 h-10 rounded-xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-emerald-400">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M5 12h14M5 12a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v4a2 2 0 01-2 2M5 12a2 2 0 00-2 2v4a2 2 0 002 2h14a2 2 0 002-2v-4a2 2 0 00-2-2" />
+                </svg>
+              </div>
+              <div>
+                <h2 class="text-lg font-bold text-white">Business / Government Database — Verifier</h2>
+                <p class="text-xs text-slate-400">What the Retailer, Bank, or Agency Actually Stores</p>
+              </div>
+            </div>
+            <span id="verifierStatusBadge" class="px-2.5 py-1 rounded-full text-[11px] font-semibold bg-slate-700/70 text-slate-300 border border-slate-600">
+              AWAITING PROOF
+            </span>
+          </div>
+
+          <!-- Latest Verification Card -->
+          <div id="verifierCard" class="rounded-2xl p-4 sm:p-5 bg-slate-950/75 border border-slate-700/80 space-y-4 transition">
+            <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-3">
+              <div>
+                <p class="text-xs text-slate-400 uppercase tracking-wider font-semibold">Latest Claim Result</p>
+                <p id="verifiedScenarioTitle" class="text-sm font-semibold text-white mt-0.5">No verification received yet</p>
+              </div>
+              <div id="eligibleBadge" class="hidden px-3 py-1 rounded-lg bg-emerald-500/20 border border-emerald-500/40 text-emerald-300 text-xs font-extrabold tracking-wide flex items-center gap-1.5">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
+                </svg>
+                VERIFIED: ELIGIBLE
+              </div>
+            </div>
+
+            <!-- PII Explicitly NOT STORED -->
+            <div class="grid grid-cols-3 gap-2 text-center">
+              <div class="rounded-xl bg-slate-900/90 border border-slate-800 p-2.5">
+                <p class="text-[10px] text-slate-400 uppercase font-semibold">Name</p>
+                <p class="text-xs font-bold text-rose-400 mt-0.5 font-mono">NOT STORED</p>
+              </div>
+              <div class="rounded-xl bg-slate-900/90 border border-slate-800 p-2.5">
+                <p class="text-[10px] text-slate-400 uppercase font-semibold">DOB</p>
+                <p class="text-xs font-bold text-rose-400 mt-0.5 font-mono">NOT STORED</p>
+              </div>
+              <div class="rounded-xl bg-slate-900/90 border border-slate-800 p-2.5">
+                <p class="text-[10px] text-slate-400 uppercase font-semibold">ID Number</p>
+                <p class="text-xs font-bold text-rose-400 mt-0.5 font-mono">NOT STORED</p>
+              </div>
+            </div>
+
+            <!-- Stored Cryptographic Fields -->
+            <div class="space-y-2 text-xs font-mono">
+              <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1 bg-slate-900/60 border border-slate-800 rounded-lg px-3 py-2">
+                <span class="text-slate-400">commitment_hash:</span>
+                <span id="storedCommitment" class="text-sky-300 truncate max-w-full sm:max-w-[65%]">—</span>
+              </div>
+              <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1 bg-slate-900/60 border border-slate-800 rounded-lg px-3 py-2">
+                <span class="text-slate-400">challenge_nonce:</span>
+                <span id="storedNonce" class="text-amber-300 truncate max-w-full sm:max-w-[65%]">—</span>
+              </div>
+              <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1 bg-slate-900/60 border border-slate-800 rounded-lg px-3 py-2">
+                <span class="text-slate-400">issuer_signature:</span>
+                <span id="storedIssuerSig" class="text-emerald-300">—</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Live Verification Receipts Table -->
+          <div class="space-y-2">
+            <div class="flex items-center justify-between">
+              <h3 class="text-xs font-semibold uppercase tracking-wider text-slate-300">
+                Live Verification Receipts Log (<span id="receiptCount">0</span>)
+              </h3>
+              <span class="text-[11px] text-slate-400">0 PII fields stored</span>
+            </div>
+            <div class="rounded-xl border border-slate-700/80 bg-slate-950/60 overflow-hidden">
+              <div class="overflow-x-auto max-h-48 mono-scroll">
+                <table class="w-full text-left text-xs">
+                  <thead class="bg-slate-900 text-slate-400 sticky top-0 border-b border-slate-800">
+                    <tr>
+                      <th class="px-3 py-2 font-semibold">Time</th>
+                      <th class="px-3 py-2 font-semibold">Claim</th>
+                      <th class="px-3 py-2 font-semibold">Proof Token</th>
+                      <th class="px-3 py-2 font-semibold text-right">Status</th>
+                    </tr>
+                  </thead>
+                  <tbody id="receiptTableBody" class="divide-y divide-slate-800/80 font-mono">
+                    <tr id="emptyLogRow">
+                      <td colspan="4" class="px-3 py-6 text-center text-slate-500 font-sans">
+                        Click <span class="text-slate-300 font-medium">"Generate ZK Proof"</span> on the left to record a zero-knowledge receipt.
+                      </td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- 4. Bottom Action Bar: Simulate Hacker Breach -->
+    <section class="glass-card rounded-2xl p-5 sm:p-6 border-rose-500/30 shadow-xl flex flex-col sm:flex-row items-center justify-between gap-4">
+      <div class="space-y-1 text-center sm:text-left">
+        <h3 class="text-base sm:text-lg font-bold text-white flex items-center justify-center sm:justify-start gap-2">
+          <span class="w-2.5 h-2.5 rounded-full bg-rose-500 animate-ping"></span>
+          Stress Test: What Happens If This Business Gets Hacked?
+        </h3>
+        <p class="text-xs sm:text-sm text-slate-300">
+          Dump the Verifier's database right now to prove hackers steal zero usable identity data.
+        </p>
+      </div>
+      <button
+        id="breachBtn"
+        onclick="simulateBreach()"
+        class="w-full sm:w-auto px-6 py-3.5 rounded-xl bg-gradient-to-r from-rose-600 to-red-600 hover:from-rose-500 hover:to-red-500 text-white font-extrabold text-sm sm:text-base shadow-lg shadow-rose-600/30 border border-rose-400/30 transition transform active:scale-[0.98] cursor-pointer flex items-center justify-center gap-2 shrink-0"
+      >
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+        </svg>
+        Simulate Hacker Breach
+      </button>
+    </section>
+
+    <!-- 5. Collapsible Plain-English Explanation for Executives & Regulators -->
+    <section class="glass-card rounded-2xl overflow-hidden shadow-lg">
+      <button
+        onclick="toggleExplanation()"
+        class="w-full px-5 sm:px-6 py-4 flex items-center justify-between text-left hover:bg-slate-800/40 transition cursor-pointer"
+      >
+        <div class="flex items-center gap-2.5">
+          <svg class="w-5 h-5 text-sky-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+          </svg>
+          <span class="font-bold text-white text-sm sm:text-base">
+            Plain-English Explanation for Executives &amp; Regulators
+          </span>
+        </div>
+        <svg id="explainChevron" class="w-5 h-5 text-slate-400 transform transition-transform duration-200" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7" />
+        </svg>
+      </button>
+      <div id="explainBody" class="hidden px-5 sm:px-6 pb-6 pt-1 border-t border-slate-800 grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
+        <div class="rounded-xl bg-rose-500/10 border border-rose-500/25 p-4 space-y-1.5">
+          <h4 class="font-bold text-rose-300">Traditional ID Storage ("Honeypot")</h4>
+          <p class="text-slate-300 leading-relaxed">
+            Customers upload scans of passports, driver's licences, and Medicare cards. Every retailer, bank, or rental agency stores a copy in its database. When a single vendor is breached, millions of real identities are stolen and sold.
+          </p>
+        </div>
+        <div class="rounded-xl bg-emerald-500/10 border border-emerald-500/25 p-4 space-y-1.5">
+          <h4 class="font-bold text-emerald-300">Zero-Knowledge Verification (Data Minimization)</h4>
+          <p class="text-slate-300 leading-relaxed">
+            The user's verified ID never leaves their phone. Instead, their device mathematically proves a yes/no claim (e.g., <em>"Over 18"</em> or <em>"Valid Residency"</em>) bound to a one-time nonce. Even if the business database is completely dumped, <strong>0 PII records exist to steal</strong>.
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <footer class="text-center text-xs text-slate-500 pb-4">
+      Prototype Demo • Built for Australian AGDIS / Verifiable Credentials policy &amp; cybersecurity discussions. Uses client-side Web Crypto API (SHA-256) with synthetic mock data.
+    </footer>
+  </div>
+
+  <!-- Hacker Breach Terminal Modal -->
+  <div id="breachModal" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="w-full max-w-2xl rounded-2xl bg-slate-950 border border-rose-500/50 shadow-2xl overflow-hidden breach-scanline">
+      <!-- Modal Header -->
+      <div class="px-5 py-3.5 bg-rose-950/60 border-b border-rose-500/40 flex items-center justify-between">
+        <div class="flex items-center gap-2">
+          <span class="w-2.5 h-2.5 rounded-full bg-rose-500 animate-pulse"></span>
+          <span class="font-mono text-xs sm:text-sm font-bold text-rose-200 tracking-wide">
+            ATTACK SIMULATION — VERIFIER DATABASE DUMP
+          </span>
+        </div>
+        <button
+          onclick="closeBreachModal()"
+          class="text-slate-400 hover:text-white text-sm font-semibold px-2 py-1 rounded-lg hover:bg-slate-800 cursor-pointer"
+        >
+          Close ✕
+        </button>
+      </div>
+
+      <!-- Summary Banner -->
+      <div class="px-5 py-3 bg-emerald-500/15 border-b border-emerald-500/30 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+        <div class="flex items-center gap-2 text-emerald-300 font-bold text-sm">
+          <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+          </svg>
+          0 PII Records Exposed — Breach Neutralized
+        </div>
+        <span class="text-[11px] font-mono text-emerald-200/80">
+          Names: 0 | DOBs: 0 | Passports: 0
+        </span>
+      </div>
+
+      <!-- Terminal Dump Content -->
+      <div class="p-5 font-mono text-xs space-y-3">
+        <p class="text-rose-400">$ sqlmap --dump -T verifier_receipts_db</p>
+        <pre id="breachDumpOutput" class="bg-black/70 border border-slate-800 rounded-xl p-4 text-slate-300 max-h-72 overflow-y-auto mono-scroll whitespace-pre-wrap break-all"></pre>
+        <p class="text-slate-400 font-sans text-xs">
+          All the attacker extracted are one-way SHA-256 commitments, single-use nonces, and timestamps. None of these can be reversed into Safayet Jamil's name, date of birth (08.12.1997), or NSW document number.
+        </p>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // Synthetic local credential (never transmitted to the verifier)
+    const LOCAL_CREDENTIAL = {
+      name: 'Safayet Jamil',
+      dob: '08.12.1997',
+      documentNumber: 'NSW-DL-9482017',
+      residency: 'NSW, Australia',
+      proofingLevel: 'IP2_VERIFIED',
+    };
+
+    const SCENARIO_META = {
+      age18: {
+        buttonLabel: 'Generate Proof & Verify Without Sharing ID (18+)',
+        claimName: 'VERIFIED: 18+ = true (Retail / Venue)',
+        claimAttribute: 'IS_ADULT_18_PLUS=TRUE',
+      },
+      residency: {
+        buttonLabel: 'Generate Proof & Verify Without Sharing ID (NSW)',
+        claimName: 'VERIFIED: NSW Resident = true',
+        claimAttribute: 'RESIDENCY_STATE=NSW_AU',
+      },
+      bank: {
+        buttonLabel: 'Generate Proof & Verify Without Sharing ID (IP2)',
+        claimName: 'VERIFIED: Identity Proofing Level = IP2',
+        claimAttribute: 'PROOFING_LEVEL=IP2_VERIFIED',
+      },
+    };
+
+    let verifierReceipts = [];
+
+    function randomHex(byteLength) {
+      const bytes = new Uint8Array(byteLength);
+      crypto.getRandomValues(bytes);
+      return Array.from(bytes).map((b) => b.toString(16).padStart(2, '0')).join('');
+    }
+
+    async function sha256Hex(message) {
+      const msgBuffer = new TextEncoder().encode(message);
+      const hashBuffer = await crypto.subtle.digest('SHA-256', msgBuffer);
+      const hashArray = Array.from(new Uint8Array(hashBuffer));
+      return hashArray.map((b) => b.toString(16).padStart(2, '0')).join('');
+    }
+
+    function updateScenarioLabel() {
+      const val = document.getElementById('scenarioSelect').value;
+      document.getElementById('generateBtnText').textContent = SCENARIO_META[val].buttonLabel;
+    }
+
+    function showToast(text) {
+      const toast = document.getElementById('statusToast');
+      toast.textContent = text;
+      toast.classList.remove('hidden');
+      setTimeout(() => {
+        toast.classList.add('hidden');
+      }, 2800);
+    }
+
+    async function generateZKProof() {
+      const scenarioKey = document.getElementById('scenarioSelect').value;
+      const meta = SCENARIO_META[scenarioKey];
+
+      // 1. Local random salt + Verifier challenge nonce
+      const salt = randomHex(12);
+      const nonce = randomHex(10);
+
+      // 2. Real SHA-256 commitment computed strictly inside the browser (Local Wallet)
+      const privatePayload = `${LOCAL_CREDENTIAL.name}|${LOCAL_CREDENTIAL.dob}|${LOCAL_CREDENTIAL.documentNumber}|${meta.claimAttribute}|${salt}`;
+      const commitmentHash = await sha256Hex(privatePayload);
+
+      // 3. Nonce-bound proof token (prevents replay attacks)
+      const proofToken = await sha256Hex(`${commitmentHash}|${nonce}|${meta.claimAttribute}`);
+
+      // Show local computation box
+      document.getElementById('hashPreviewBox').classList.remove('hidden');
+      document.getElementById('previewSalt').textContent = salt;
+      document.getElementById('previewCommitment').textContent = commitmentHash;
+      document.getElementById('previewProof').textContent = proofToken;
+
+      // 4. Send ONLY the zero-knowledge receipt to the Verifier Panel
+      const timestamp = new Date().toLocaleTimeString('en-AU', { hour12: false });
+      const receipt = {
+        receipt_id: `zk_${randomHex(4)}`,
+        timestamp_aest: timestamp,
+        scenario: meta.claimName,
+        eligible: true,
+        commitment_hash: commitmentHash,
+        challenge_nonce: nonce,
+        proof_token: proofToken,
+        issuer_signature: 'VALID (Simulated AGDIS Issuer)',
+        stored_pii: {
+          name: 'NOT_STORED',
+          dob: 'NOT_STORED',
+          document_number: 'NOT_STORED',
+        },
+      };
+
+      verifierReceipts.unshift(receipt);
+      renderVerifier(receipt);
+      showToast('ZK Proof verified! 0 personal ID fields left the device.');
+    }
+
+    function renderVerifier(latest) {
+      const statusBadge = document.getElementById('verifierStatusBadge');
+      statusBadge.textContent = 'PROOF ACCEPTED';
+      statusBadge.className = 'px-2.5 py-1 rounded-full text-[11px] font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30';
+
+      document.getElementById('verifiedScenarioTitle').textContent = latest.scenario;
+      document.getElementById('eligibleBadge').classList.remove('hidden');
+      document.getElementById('storedCommitment').textContent = latest.commitment_hash;
+      document.getElementById('storedNonce').textContent = latest.challenge_nonce;
+      document.getElementById('storedIssuerSig').textContent = latest.issuer_signature;
+
+      const card = document.getElementById('verifierCard');
+      card.classList.remove('verified-pulse');
+      void card.offsetWidth; // Restart pulse animation
+      card.classList.add('verified-pulse');
+
+      document.getElementById('receiptCount').textContent = verifierReceipts.length;
+      document.getElementById('downloadReceiptBtn').disabled = false;
+
+      const tbody = document.getElementById('receiptTableBody');
+      tbody.innerHTML = verifierReceipts
+        .map(
+          (r) => `
+          <tr class="hover:bg-slate-900/60 transition">
+            <td class="px-3 py-2 text-slate-400 whitespace-nowrap">${r.timestamp_aest}</td>
+            <td class="px-3 py-2 text-slate-200 font-sans whitespace-nowrap">${r.scenario}</td>
+            <td class="px-3 py-2 text-sky-300 whitespace-nowrap">${r.proof_token.slice(0, 14)}…</td>
+            <td class="px-3 py-2 text-right text-emerald-400 font-bold whitespace-nowrap">VALID</td>
+          </tr>
+        `
+        )
+        .join('');
+    }
+
+    function simulateBreach() {
+      const dump = verifierReceipts.length
+        ? JSON.stringify(
+            {
+              database: 'au_verifier_receipts_prod',
+              pii_records_found: 0,
+              leaked_rows: verifierReceipts,
+            },
+            null,
+            2
+          )
+        : JSON.stringify(
+            {
+              database: 'au_verifier_receipts_prod',
+              pii_records_found: 0,
+              leaked_rows: [],
+              note: 'Database is currently empty. Generate a ZK Proof first to see what a hacker dumps after real verifications.',
+            },
+            null,
+            2
+          );
+
+      document.getElementById('breachDumpOutput').textContent = dump;
+      document.getElementById('breachModal').classList.remove('hidden');
+    }
+
+    function closeBreachModal() {
+      document.getElementById('breachModal').classList.add('hidden');
+    }
+
+    function toggleExplanation() {
+      const body = document.getElementById('explainBody');
+      const chevron = document.getElementById('explainChevron');
+      body.classList.toggle('hidden');
+      chevron.classList.toggle('rotate-180');
+    }
+
+    function downloadReceipts() {
+      if (!verifierReceipts.length) return;
+      const blob = new Blob(
+        [JSON.stringify({ schema: 'zk-identity-vault-au-v1', pii_stored: false, receipts: verifierReceipts }, null, 2)],
+        { type: 'application/json' }
+      );
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'zk_verification_receipts_au.json';
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast('Downloaded zk_verification_receipts_au.json');
+    }
+
+    function resetDemo() {
+      verifierReceipts = [];
+      document.getElementById('hashPreviewBox').classList.add('hidden');
+      document.getElementById('verifierStatusBadge').textContent = 'AWAITING PROOF';
+      document.getElementById('verifierStatusBadge').className = 'px-2.5 py-1 rounded-full text-[11px] font-semibold bg-slate-700/70 text-slate-300 border border-slate-600';
+      document.getElementById('verifiedScenarioTitle').textContent = 'No verification received yet';
+      document.getElementById('eligibleBadge').classList.add('hidden');
+      document.getElementById('storedCommitment').textContent = '—';
+      document.getElementById('storedNonce').textContent = '—';
+      document.getElementById('storedIssuerSig').textContent = '—';
+      document.getElementById('receiptCount').textContent = '0';
+      document.getElementById('downloadReceiptBtn').disabled = true;
+      document.getElementById('receiptTableBody').innerHTML = `
+        <tr id="emptyLogRow">
+          <td colspan="4" class="px-3 py-6 text-center text-slate-500 font-sans">
+            Click <span class="text-slate-300 font-medium">"Generate ZK Proof"</span> on the left to record a zero-knowledge receipt.
+          </td>
+        </tr>`;
+      showToast('Demo reset.');
+    }
+  </script>
+</body>
+</html>
